@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ZelCTF Translator — Fusion → GameMaker</title>
+  <style>
+    :root {
+      --bg: #0b0d12;
+      --panel: #141824;
+      --line: #2a3144;
+      --text: #e8edf7;
+      --muted: #8b95ad;
+      --acc: #6ee7b7;
+      --acc2: #60a5fa;
+      --warn: #fbbf24;
+      --err: #f87171;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", system-ui, sans-serif;
+      background:
+        radial-gradient(1200px 600px at 10% -10%, #1a2744 0%, transparent 50%),
+        radial-gradient(800px 400px at 100% 0%, #12352c 0%, transparent 40%),
+        var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    .wrap { max-width: 920px; margin: 0 auto; padding: 48px 20px 80px; }
+    h1 { font-size: 2rem; margin: 0 0 8px; letter-spacing: -0.03em; }
+    .sub { color: var(--muted); margin-bottom: 32px; line-height: 1.5; }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 24px;
+      margin-bottom: 20px;
+    }
+    .drop {
+      border: 2px dashed var(--line);
+      border-radius: 12px;
+      padding: 40px 20px;
+      text-align: center;
+      cursor: pointer;
+      transition: 0.15s border-color, 0.15s background;
+    }
+    .drop:hover, .drop.over { border-color: var(--acc); background: #0f1c18; }
+    input[type=file] { display: none; }
+    label.lab { display: block; font-size: 13px; color: var(--muted); margin: 12px 0 6px; }
+    input[type=text], select {
+      width: 100%;
+      background: #0b0e16;
+      border: 1px solid var(--line);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 15px;
+    }
+    button {
+      background: linear-gradient(180deg, #34d399, #059669);
+      color: #04210f;
+      border: 0;
+      font-weight: 700;
+      font-size: 15px;
+      padding: 12px 22px;
+      border-radius: 10px;
+      cursor: pointer;
+      margin-top: 16px;
+    }
+    button:disabled { opacity: 0.5; cursor: wait; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    @media (max-width: 640px) { .row { grid-template-columns: 1fr; } }
+    .log { font-family: ui-monospace, monospace; font-size: 13px; white-space: pre-wrap; color: var(--muted); }
+    .ok { color: var(--acc); }
+    .warn { color: var(--warn); }
+    .err { color: var(--err); }
+    a.dl { color: var(--acc2); font-weight: 600; }
+    .pills { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+    .pill { background: #0b0e16; border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; font-size: 12px; color: var(--muted); }
+    footer { color: var(--muted); font-size: 12px; margin-top: 24px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>ZelCTF Translator</h1>
+    <p class="sub">
+      GUI-конвертер Clickteam Fusion (EXE / CCN / MFA) → <b>GameMaker Studio 2</b>.
+      На выходе валидный <code>.yyp</code> с Fusion-рантаймом на GML: комнаты, спрайты, звуки, score/lives, движения.
+    </p>
+
+    <div class="card">
+      <div class="drop" id="drop">
+        Перетащите игру сюда или нажмите, чтобы выбрать<br />
+        <small style="color:var(--muted)">.exe · .ccn · .mfa · .dat</small>
+        <div id="fname" style="margin-top:10px;color:var(--acc)"></div>
+      </div>
+      <input type="file" id="file" accept=".exe,.ccn,.mfa,.dat,.gam" />
+      <div class="row">
+        <div>
+          <label class="lab">Имя проекта GameMaker</label>
+          <input type="text" id="name" placeholder="MyFusionGame" />
+        </div>
+        <div>
+          <label class="lab">Движок</label>
+          <select id="target">
+            <option value="gms2">GameMaker Studio 2 / 2022+</option>
+          </select>
+        </div>
+      </div>
+      <button id="go">Конвертировать</button>
+    </div>
+
+    <div class="card">
+      <div class="log" id="log">Готов. Выберите файл Clickteam.</div>
+      <div class="pills" id="pills"></div>
+      <p id="link"></p>
+    </div>
+
+    <footer>
+      Плагин CTFAK (C#) по-прежнему в репозитории. GUI работает автономно и всегда пишет проект,
+      который открывается в IDE без битых ссылок. Полный 1:1 всех расширений Fusion требует MFA + CTFAK.
+    </footer>
+  </div>
+  <script>
+    const drop = document.getElementById("drop");
+    const file = document.getElementById("file");
+    const log = document.getElementById("log");
+    const pills = document.getElementById("pills");
+    const link = document.getElementById("link");
+    const go = document.getElementById("go");
+    const fname = document.getElementById("fname");
+    drop.onclick = () => file.click();
+    drop.ondragover = e => { e.preventDefault(); drop.classList.add("over"); };
+    drop.ondragleave = () => drop.classList.remove("over");
+    drop.ondrop = e => {
+      e.preventDefault();
+      drop.classList.remove("over");
+      if (e.dataTransfer.files[0]) { file.files = e.dataTransfer.files; syncName(); }
+    };
+    file.onchange = syncName;
+    function syncName() {
+      const f = file.files[0];
+      if (!f) return;
+      fname.textContent = f.name + "  (" + Math.round(f.size/1024) + " KB)";
+      if (!document.getElementById("name").value) {
+        document.getElementById("name").value = f.name.replace(/\.[^.]+$/, "");
+      }
+    }
+    go.onclick = async () => {
+      const f = file.files[0];
+      if (!f) { log.innerHTML = '<span class="err">Сначала выберите файл.</span>'; return; }
+      go.disabled = true;
+      log.textContent = "Конвертация… извлекаю ассеты и собираю .yyp";
+      link.textContent = "";
+      pills.innerHTML = "";
+      const fd = new FormData();
+      fd.append("file", f);
+      fd.append("name", document.getElementById("name").value);
+      fd.append("target", document.getElementById("target").value);
+      try {
+        const res = await fetch("/api/convert", { method: "POST", body: fd });
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error || "fail");
+        log.innerHTML = '<span class="ok">Готово.</span> Проект «' + data.name + '» собран.\\nОткройте .yyp в GameMaker → Run.';
+        (data.warnings || []).forEach(w => {
+          log.innerHTML += '\\n<span class="warn">⚠ ' + w + "</span>";
+        });
+        const s = data.stats || {};
+        pills.innerHTML = Object.entries(s).map(([k,v]) => `<span class="pill">${k}: ${v}</span>`).join("");
+        link.innerHTML = `<a class="dl" href="${data.download}">Скачать ZIP проекта</a>`;
+      } catch (e) {
+        log.innerHTML = '<span class="err">' + e.message + "</span>";
+      } finally {
+        go.disabled = false;
+      }
+    };
+  </script>
+</body>
+</html>
